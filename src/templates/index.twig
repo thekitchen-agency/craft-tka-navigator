@@ -114,8 +114,10 @@
                             <td style="text-align: right;">
                                 <div style="display: flex; justify-content: flex-end; gap: 8px; align-items: center;">
                                     <a href="{{ url('tka-navigation/edit/' ~ navigation.id) }}" class="btn small" style="border-radius: 6px; font-weight: 500;">{{ 'Edit'|t }}</a>
-                                    <form method="post" action="{{ actionUrl('tka-navigation/navigation/delete') }}" class="delete-form" onsubmit="return confirm('{{ 'Are you sure you want to delete this navigation?'|t('tka-navigation') }}');" style="display: inline; margin: 0;">
+                                    <form method="post" action="" class="delete-form" onsubmit="return confirm('{{ 'Are you sure you want to delete this navigation?'|t('tka-navigation') }}');" style="display: inline; margin: 0;">
                                         {{ csrfInput() }}
+                                        {{ actionInput('tka-navigation/navigation/delete') }}
+                                        {{ redirectInput('tka-navigation') }}
                                         <input type="hidden" name="id" value="{{ navigation.id }}">
                                         <input type="submit" class="btn small delete" value="{{ 'Delete'|t }}" style="border-radius: 6px; font-weight: 500;">
                                     </form>

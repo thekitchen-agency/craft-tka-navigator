@@ -132,6 +132,6 @@ class NavigationController extends Controller
             Craft::$app->getSession()->setError(Craft::t('tka-navigation', 'Couldn’t delete navigation.'));
         }
 
-        return $this->redirectToPostedUrl();
+        return $this->redirectToPostedUrl(null, 'tka-navigation');
     }
 }
