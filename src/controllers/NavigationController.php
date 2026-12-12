@@ -21,15 +21,14 @@ class NavigationController extends Controller
 
     public function actionEdit(int $elementId = null): Response
     {
-        $siteId = Craft::$app->getRequest()->getParam('siteId');
-        if (!$siteId) {
-            $siteId = Craft::$app->getSites()->getCurrentSite()->id;
-        }
+        $siteId = (int)(Craft::$app->getRequest()->getParam('siteId') ?: Craft::$app->getSites()->getCurrentSite()->id);
 
         if ($elementId) {
+            /** @var Navigation|null $navigation */
             $navigation = Navigation::find()->id($elementId)->siteId($siteId)->one();
             if (!$navigation) {
                 // If it exists in another site but not this site yet, let's load it on the default site
+                /** @var Navigation|null $navigation */
                 $navigation = Navigation::find()->id($elementId)->anyStatus()->one();
                 if (!$navigation) {
                     throw new NotFoundHttpException('Navigation not found.');
@@ -85,11 +84,13 @@ class NavigationController extends Controller
         $request = Craft::$app->getRequest();
 
         $elementId = $request->getBodyParam('elementId');
-        $siteId = $request->getBodyParam('siteId') ?: Craft::$app->getSites()->getCurrentSite()->id;
+        $siteId = (int)($request->getBodyParam('siteId') ?: Craft::$app->getSites()->getCurrentSite()->id);
 
         if ($elementId) {
+            /** @var Navigation|null $navigation */
             $navigation = Navigation::find()->id($elementId)->siteId($siteId)->one();
             if (!$navigation) {
+                /** @var Navigation|null $navigation */
                 $navigation = Navigation::find()->id($elementId)->anyStatus()->one();
                 if (!$navigation) {
                     throw new NotFoundHttpException('Navigation not found.');

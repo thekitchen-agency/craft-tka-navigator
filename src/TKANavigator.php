@@ -5,10 +5,14 @@ namespace thekitchenagency\crafttkanavigation;
 use Craft;
 use craft\base\Model;
 use craft\base\Plugin;
+use craft\elements\Entry;
+use craft\events\ElementEvent;
+use craft\services\Elements;
 use thekitchenagency\crafttkanavigation\elements\Navigation;
 use thekitchenagency\crafttkanavigation\models\Settings;
 use thekitchenagency\crafttkanavigation\variables\NavigationVariable;
 use yii\base\Event;
+use yii\caching\TagDependency;
 
 /**
  * tka navigation plugin
@@ -96,5 +100,14 @@ class TKANavigator extends Plugin
                 $variable->set('tkaNavigation', NavigationVariable::class);
             }
         );
+
+        // 4. Invalidate cached navigation nodes when a referenced Entry is saved or deleted
+        $invalidateEntryCache = function(ElementEvent $event) {
+            if ($event->element instanceof Entry && $event->element->id) {
+                TagDependency::invalidate(Craft::$app->getCache(), 'tka-nav-entry:' . $event->element->id);
+            }
+        };
+        Event::on(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, $invalidateEntryCache);
+        Event::on(Elements::class, Elements::EVENT_AFTER_DELETE_ELEMENT, $invalidateEntryCache);
     }
 }

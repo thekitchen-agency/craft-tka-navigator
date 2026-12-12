@@ -4,6 +4,7 @@ namespace thekitchenagency\crafttkanavigation\elements\db;
 
 use craft\elements\db\ElementQuery;
 use craft\helpers\Db;
+use thekitchenagency\crafttkanavigation\elements\Navigation;
 
 class NavigationQuery extends ElementQuery
 {
@@ -34,5 +35,16 @@ class NavigationQuery extends ElementQuery
         }
 
         return parent::beforePrepare();
+    }
+
+    public function afterPopulate(array $elements): array
+    {
+        foreach ($elements as $element) {
+            if ($element instanceof Navigation && is_string($element->nodes)) {
+                $element->nodes = json_decode($element->nodes, true) ?: [];
+            }
+        }
+
+        return parent::afterPopulate($elements);
     }
 }

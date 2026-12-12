@@ -4,15 +4,16 @@ namespace thekitchenagency\crafttkanavigation\elements;
 
 use Craft;
 use craft\base\Element;
-use craft\elements\db\ElementQueryInterface;
+use craft\elements\Entry;
 use craft\helpers\Db;
 use craft\helpers\Html;
 use thekitchenagency\crafttkanavigation\elements\db\NavigationQuery;
+use yii\caching\TagDependency;
 
 class Navigation extends Element
 {
     public ?string $handle = null;
-    public ?array $nodes = null;
+    public array|string|null $nodes = null;
 
     public static function displayName(): string
     {
@@ -34,7 +35,7 @@ class Navigation extends Element
         return true;
     }
 
-    public static function find(): ElementQueryInterface
+    public static function find(): NavigationQuery
     {
         return new NavigationQuery(static::class);
     }
@@ -68,6 +69,22 @@ class Navigation extends Element
         $rules = parent::defineRules();
         $rules[] = [['handle'], 'required'];
         $rules[] = [['handle'], 'string', 'max' => 255];
+        $rules[] = [['handle'], function($attribute) {
+            if (!$this->handle) {
+                return;
+            }
+            $query = (new \craft\db\Query())
+                ->from('{{%tka_navigations}}')
+                ->where(['handle' => $this->handle]);
+            if ($this->id) {
+                $query->andWhere(['not', ['id' => $this->id]]);
+            }
+            if ($query->exists()) {
+                $this->addError($attribute, Craft::t('tka-navigation', 'A navigation with the handle “{handle}” already exists.', [
+                    'handle' => $this->handle,
+                ]));
+            }
+        }];
         $rules[] = [['nodes'], function($attribute) {
             $settings = \thekitchenagency\crafttkanavigation\TKANavigator::getInstance()->getSettings();
             if ($settings->maxDepth > 0 && !empty($this->nodes)) {
@@ -93,37 +110,59 @@ class Navigation extends Element
         ]);
 
         // Save to tka_navigations_sites
-        Db::upsert('{{%tka_navigations_sites}}', [
-            'elementId' => $this->id,
-            'siteId' => $this->siteId,
-        ], [
-            'nodes' => $this->nodes !== null ? json_encode($this->nodes) : null,
-            'dateCreated' => Db::prepareDateForDb(new \DateTime()),
-            'dateUpdated' => Db::prepareDateForDb(new \DateTime()),
-            'uid' => $this->uid ?? \craft\helpers\StringHelper::UUID(),
-        ]);
+        $now = Db::prepareDateForDb(new \DateTime());
+        $siteRowExists = (new \craft\db\Query())
+            ->from('{{%tka_navigations_sites}}')
+            ->where([
+                'elementId' => $this->id,
+                'siteId' => $this->siteId,
+            ])
+            ->exists();
+
+        if ($this->propagating) {
+            // During multi-site element propagation, only create an initial row if missing;
+            // never overwrite an existing site's localized navigation nodes.
+            if (!$siteRowExists) {
+                Db::insert('{{%tka_navigations_sites}}', [
+                    'elementId' => $this->id,
+                    'siteId' => $this->siteId,
+                    'nodes' => $this->nodes !== null ? json_encode($this->nodes) : json_encode([]),
+                    'dateCreated' => $now,
+                    'dateUpdated' => $now,
+                    'uid' => \craft\helpers\StringHelper::UUID(),
+                ]);
+            }
+        } else {
+            $encodedNodes = json_encode($this->nodes ?? []);
+            Db::upsert('{{%tka_navigations_sites}}', [
+                'elementId' => $this->id,
+                'siteId' => $this->siteId,
+                'nodes' => $encodedNodes,
+                'dateCreated' => $now,
+                'dateUpdated' => $now,
+                'uid' => \craft\helpers\StringHelper::UUID(),
+            ], [
+                'nodes' => $encodedNodes,
+                'dateUpdated' => $now,
+            ]);
+        }
 
         // Clear resolved nodes cache
+        $cache = Craft::$app->getCache();
         $cacheKey = 'tka-navigation:' . $this->id . ':' . $this->siteId;
-        Craft::$app->getCache()->delete($cacheKey);
+        $cache->delete($cacheKey);
+        TagDependency::invalidate($cache, 'tka-navigation:' . $this->id);
 
         parent::afterSave($isNew);
     }
 
     public function afterDelete(): void
     {
+        $cache = Craft::$app->getCache();
         $cacheKey = 'tka-navigation:' . $this->id . ':' . $this->siteId;
-        Craft::$app->getCache()->delete($cacheKey);
+        $cache->delete($cacheKey);
+        TagDependency::invalidate($cache, 'tka-navigation:' . $this->id);
         parent::afterDelete();
-    }
-
-    public function afterPopulate(): void
-    {
-        parent::afterPopulate();
-
-        if (is_string($this->nodes)) {
-            $this->nodes = json_decode($this->nodes, true) ?: [];
-        }
     }
 
     /**
@@ -133,7 +172,8 @@ class Navigation extends Element
      */
     public function getResolvedNodes(): array
     {
-        if (empty($this->nodes)) {
+        $nodes = is_string($this->nodes) ? (json_decode($this->nodes, true) ?: []) : ($this->nodes ?? []);
+        if (empty($nodes)) {
             return [];
         }
 
@@ -146,21 +186,26 @@ class Navigation extends Element
                 return $cached;
             }
 
-            $resolved = $this->_resolveNodes($this->nodes);
+            $entryIds = $this->_extractEntryIds($nodes);
+            $resolved = $this->_resolveNodes($nodes, $entryIds);
             $duration = $settings->cacheDuration ?: 0;
-            $cache->set($cacheKey, $resolved, $duration);
+            $tags = ['tka-navigation', 'tka-navigation:' . $this->id];
+            foreach ($entryIds as $entryId) {
+                $tags[] = 'tka-nav-entry:' . $entryId;
+            }
+            $cache->set($cacheKey, $resolved, $duration, new TagDependency(['tags' => $tags]));
             return $resolved;
         }
 
-        return $this->_resolveNodes($this->nodes);
+        return $this->_resolveNodes($nodes);
     }
 
-    private function _resolveNodes(array $nodes): array
+    private function _resolveNodes(array $nodes, ?array $entryIds = null): array
     {
-        $entryIds = $this->_extractEntryIds($nodes);
+        $entryIds = $entryIds ?? $this->_extractEntryIds($nodes);
         $entries = [];
         if (!empty($entryIds)) {
-            $entriesList = \craft\elements\Entry::find()->id($entryIds)->siteId($this->siteId)->all();
+            $entriesList = Entry::find()->id($entryIds)->siteId($this->siteId)->all();
             foreach ($entriesList as $entry) {
                 $entries[$entry->id] = $entry;
             }
@@ -189,13 +234,15 @@ class Navigation extends Element
         foreach ($nodes as $node) {
             $entry = isset($node['entryId']) && isset($entries[$node['entryId']]) ? $entries[$node['entryId']] : null;
 
+            $type = $node['type'] ?? 'url';
+
             // Resolve URL
             $url = '';
-            if ($node['type'] === 'entry' && $entry) {
+            if ($type === 'entry' && $entry) {
                 $url = $entry->getUrl();
-            } elseif ($node['type'] === 'url' || $node['type'] === 'external') {
+            } elseif ($type === 'url' || $type === 'external') {
                 $url = $node['url'] ?? '';
-            } elseif ($node['type'] === 'anchor') {
+            } elseif ($type === 'anchor') {
                 $entryUrl = $entry ? $entry->getUrl() : '';
                 $anchor = $node['anchor'] ?? '';
                 if ($anchor && strpos($anchor, '#') !== 0) {
@@ -214,19 +261,59 @@ class Navigation extends Element
             }
 
             $resolvedNode = [
-                'type' => $node['type'],
+                'type' => $type,
                 'entryId' => $node['entryId'] ?? null,
                 'entry' => $entry,
                 'url' => $url,
                 'label' => $label,
                 'newTab' => !empty($node['newTab']),
                 'cssClass' => $node['cssClass'] ?? '',
+                'dataAttributes' => $this->_normalizeDataAttributes($node['dataAttributes'] ?? []),
                 'children' => !empty($node['children']) ? $this->_buildResolvedNodes($node['children'], $entries) : [],
             ];
 
             $resolved[] = $resolvedNode;
         }
         return $resolved;
+    }
+
+    /**
+     * Normalize raw dataAttributes into a sanitized associative array of `data-*` => value pairs.
+     *
+     * @param mixed $raw
+     * @return array<string, string>
+     */
+    private function _normalizeDataAttributes(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($raw as $k => $item) {
+            if (is_array($item)) {
+                $key = trim((string)($item['key'] ?? ''));
+                $value = (string)($item['value'] ?? '');
+            } elseif (is_string($k)) {
+                $key = trim($k);
+                $value = is_scalar($item) ? (string)$item : '';
+            } else {
+                continue;
+            }
+
+            $key = preg_replace('/[^a-z0-9\-_:.]/', '', strtolower($key)) ?? '';
+            if ($key === '' || $key === 'data-') {
+                continue;
+            }
+
+            if (!str_starts_with($key, 'data-')) {
+                $key = 'data-' . $key;
+            }
+
+            $normalized[$key] = $value;
+        }
+
+        return $normalized;
     }
 
     /**

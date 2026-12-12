@@ -11,6 +11,7 @@ class Settings extends Model
 {
     public int $maxDepth = 0;
     public bool $enableCssClasses = true;
+    public bool $enableDataAttributes = true;
     public bool $defaultExternalNewTab = false;
     public bool $enableCache = false;
     public int $cacheDuration = 3600;
@@ -20,9 +21,10 @@ class Settings extends Model
     {
         return [
             [['maxDepth', 'cacheDuration'], 'integer', 'min' => 0],
-            [['enableCssClasses', 'defaultExternalNewTab', 'enableCache', 'useSlickLeanInterface'], 'boolean'],
+            [['enableCssClasses', 'enableDataAttributes', 'defaultExternalNewTab', 'enableCache', 'useSlickLeanInterface'], 'boolean'],
             [['maxDepth'], 'default', 'value' => 0],
             [['enableCssClasses'], 'default', 'value' => true],
+            [['enableDataAttributes'], 'default', 'value' => true],
             [['defaultExternalNewTab'], 'default', 'value' => false],
             [['enableCache'], 'default', 'value' => false],
             [['cacheDuration'], 'default', 'value' => 3600],

@@ -38,20 +38,22 @@ composer require thekitchen-agency/craft-tka-navigation
   - **Paste Plain Text Links**: Paste lists of raw text links formatted as `Label | /path` to quickly populate your navigation layout.
 - **Nesting Restraints**: Set a maximum depth in the plugin settings to restrict editors from building menus that exceed your CSS design structure constraints.
 - **Custom CSS Classes**: Easily toggle optional custom CSS inputs per node inside the editor.
-- **Caching**: Performance-oriented database caching config with custom cache duration rules.
+- **Custom `data-*` Attributes**: Attach arbitrary `data-*` HTML attributes (e.g. `data-toggle`, `data-track`) per node in both Slick Lean and Easy editor interfaces.
+- **Caching**: Performance-oriented database caching config with custom cache duration rules and automatic entry-level invalidation.
 
 ## Configuration
 
 Navigate to **Settings -> Plugins -> tka navigation** to customize the plugin:
 - **Max Nesting Depth**: Set the maximum allowed depth (e.g. 1 for root only, 0 for unlimited).
 - **Enable Custom CSS Classes**: Toggle individual CSS fields per navigation node.
+- **Enable Custom `data-*` Attributes**: Toggle custom `data-*` attribute editing per navigation node.
 - **Default External Links to New Tab**: Automatically check 'Open in New Tab' for newly added custom/external nodes.
 - **Use Slick Lean Editor Interface**: Toggle to switch between the inline editor and the sidebar inspector layouts.
 - **Performance & Caching**: Enable/disable cache and configure the custom TTL.
 
 ## Template Usage
 
-To render a navigation in your Twig templates, retrieve it using the `craft.tkaNavigation.get` variable helper by passing its handle, and loop through its resolved nodes:
+To render a navigation in your Twig templates, retrieve it using the `craft.tkaNavigation.get` variable helper by passing its handle, and loop through its resolved nodes (or call `craft.tkaNavigation.getNodes('mainNavigation')` directly):
 
 ```twig
 {# 1. Retrieve the navigation by its handle #}
@@ -63,7 +65,7 @@ To render a navigation in your Twig templates, retrieve it using the `craft.tkaN
         <ul>
             {% for node in navigation.getResolvedNodes() %}
                 <li class="{{ node.cssClass }}">
-                    <a href="{{ node.url }}" {% if node.newTab %}target="_blank" rel="noopener"{% endif %}>
+                    <a href="{{ node.url }}" {{ attr(node.dataAttributes) }} {% if node.newTab %}target="_blank" rel="noopener"{% endif %}>
                         {{ node.label }}
                     </a>
 
@@ -72,7 +74,7 @@ To render a navigation in your Twig templates, retrieve it using the `craft.tkaN
                         <ul class="dropdown">
                             {% for child in node.children %}
                                 <li class="{{ child.cssClass }}">
-                                    <a href="{{ child.url }}" {% if child.newTab %}target="_blank" rel="noopener"{% endif %}>
+                                    <a href="{{ child.url }}" {{ attr(child.dataAttributes) }} {% if child.newTab %}target="_blank" rel="noopener"{% endif %}>
                                         {{ child.label }}
                                     </a>
                                 </li>

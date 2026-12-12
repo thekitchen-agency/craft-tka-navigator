@@ -317,6 +317,38 @@
         font-weight: bold;
     }
 
+    /* Compact data-* attributes trigger button */
+    .tka-row-data-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border: 1px dashed #cbd5e1;
+        background: transparent;
+        color: #64748b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 7px;
+        height: 24px;
+        border-radius: 5px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .tka-row-data-btn:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: #94a3b8;
+    }
+    .tka-row-data-btn.has-data {
+        background: #eef2ff;
+        color: #4f46e5;
+        border: 1px solid #c7d2fe;
+    }
+    .tka-row-data-btn.has-data:hover {
+        background: #e0e7ff;
+    }
+
     /* Action Buttons fading-in seamlessly on row hover */
     .tka-row-actions {
         display: flex;
@@ -423,7 +455,8 @@
                         value: navigation.title,
                         placeholder: 'Main Navigation'|t('tka-navigation'),
                         required: true,
-                        autofocus: true
+                        autofocus: true,
+                        errors: navigation.getErrors('title'),
                     }) }}
 
                     {{ forms.textField({
@@ -432,9 +465,18 @@
                         name: 'handle',
                         value: navigation.handle,
                         placeholder: 'mainNavigation'|t('tka-navigation'),
-                        required: true
+                        required: true,
+                        errors: navigation.getErrors('handle'),
                     }) }}
                 </div>
+
+                {% if navigation.hasErrors('nodes') %}
+                    <ul class="errors" style="margin-bottom: 16px;">
+                        {% for error in navigation.getErrors('nodes') %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
 
                 <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 24px 0;">
 
@@ -516,6 +558,30 @@
     </div>
 </div>
 
+<!-- Data Attributes Modal -->
+<div id="data-attrs-modal" style="display: none; position: fixed; inset: 0; z-index: 10000; align-items: center; justify-content: center; padding: 24px;">
+    <div id="data-attrs-modal-backdrop" style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(8px);"></div>
+    <div style="position: relative; background: #ffffff; border-radius: 16px; width: 100%; max-width: 520px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; display: flex; flex-direction: column; overflow: hidden; animation: tka-modal-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);">
+        <div style="padding: 18px 24px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; background: #f8fafc;">
+            <h3 style="margin: 0; font-size: 15px; font-weight: 600; color: #0f172a;">{{ "Custom data-* Attributes"|t('tka-navigation') }}</h3>
+            <button type="button" id="close-data-attrs-modal-btn" style="border: none; background: transparent; font-size: 20px; font-weight: 600; color: #94a3b8; cursor: pointer; padding: 4px; line-height: 1;">×</button>
+        </div>
+        <div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto;">
+            <p style="margin: 0; font-size: 12px; color: #64748b;">
+                {{ "Add custom HTML data-* attributes (e.g. data-toggle, data-track). The data- prefix is added automatically if omitted."|t('tka-navigation') }}
+            </p>
+            <div id="data-attrs-rows" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            <div>
+                <button type="button" class="btn small add icon" id="add-data-attr-row-btn" style="border-radius: 6px;">{{ "Add Attribute"|t('tka-navigation') }}</button>
+            </div>
+        </div>
+        <div style="padding: 14px 24px; border-top: 1px solid #f1f5f9; display: flex; justify-content: flex-end; gap: 10px; background: #f8fafc;">
+            <button type="button" class="btn" id="data-attrs-cancel-btn" style="border-radius: 8px;">{{ "Cancel"|t }}</button>
+            <button type="button" class="btn submit primary" id="data-attrs-save-btn" style="border-radius: 8px;">{{ "Apply"|t('tka-navigation') }}</button>
+        </div>
+    </div>
+</div>
+
 <style>
     @keyframes tka-modal-in {
         from { transform: scale(0.95); opacity: 0; }
@@ -585,8 +651,10 @@ $(function() {
         const isChecked = node.newTab ? 'checked' : '';
         const checkClass = node.newTab ? 'is-checked' : '';
 
-        // Pull dynamic CSS setting from model bounds
+        // Pull dynamic settings from model bounds
         const enableCss = {{ settings.enableCssClasses ? 'true' : 'false' }};
+        const enableDataAttrs = {{ settings.enableDataAttributes ? 'true' : 'false' }};
+        const dataAttrsCount = Array.isArray(node.dataAttributes) ? node.dataAttributes.length : (node.dataAttributes ? Object.keys(node.dataAttributes).length : 0);
 
         return `
             <li class="tka-tree-node" data-id="${node.id}">
@@ -628,6 +696,13 @@ $(function() {
                         <!-- Custom Css class input -->
                         ${enableCss ? `
                             <input type="text" class="tka-row-input tka-row-css" data-id="${node.id}" value="${escapeHtml(node.cssClass || '')}" placeholder="CSS Class" />
+                        ` : ''}
+
+                        <!-- Custom data-* attributes button -->
+                        ${enableDataAttrs ? `
+                            <button type="button" class="tka-row-data-btn ${dataAttrsCount > 0 ? 'has-data' : ''}" data-id="${node.id}" title="${Craft.t('tka-navigation', 'Custom data-* attributes')}">
+                                ${dataAttrsCount > 0 ? `data (${dataAttrsCount})` : 'data-*'}
+                            </button>
                         ` : ''}
                         
                         <!-- New Tab target checkbox toggle -->
@@ -1287,8 +1362,9 @@ $(function() {
                 customLabel: label,
                 url: url,
                 anchor: '',
-                newTab: false,
+                newTab: (url.startsWith('http://') || url.startsWith('https://')) ? {{ settings.defaultExternalNewTab ? 'true' : 'false' }} : false,
                 cssClass: '',
+                dataAttributes: [],
                 children: []
             };
             nodes.push(newNode);
@@ -1299,6 +1375,82 @@ $(function() {
             renderTree();
         }
         closeBulkModal();
+    });
+
+    // 10. Custom data-* Attributes Modal Logic
+    const $dataAttrsModal = $('#data-attrs-modal');
+    const $dataAttrsRows = $('#data-attrs-rows');
+    let currentDataAttrsNodeId = null;
+
+    function normalizeDataAttrsArray(raw) {
+        if (Array.isArray(raw)) {
+            return raw.map(item => ({ key: item.key || '', value: item.value || '' }));
+        }
+        if (raw && typeof raw === 'object') {
+            return Object.entries(raw).map(([key, value]) => ({ key, value: String(value ?? '') }));
+        }
+        return [];
+    }
+
+    function addDataAttrRow(key = '', value = '') {
+        $dataAttrsRows.append(`
+            <div class="tka-data-attr-row" style="display: flex; gap: 8px; align-items: center;">
+                <input type="text" class="text tka-data-attr-key" value="${escapeHtml(key)}" placeholder="data-toggle" style="flex: 1; font-family: monospace; font-size: 12px;">
+                <input type="text" class="text tka-data-attr-val" value="${escapeHtml(value)}" placeholder="value" style="flex: 1; font-size: 12px;">
+                <button type="button" class="btn small delete tka-remove-data-attr-row" title="${Craft.t('tka-navigation', 'Remove')}" style="border-radius: 6px;">×</button>
+            </div>
+        `);
+    }
+
+    function closeDataAttrsModal() {
+        $dataAttrsModal.fadeOut(150);
+        currentDataAttrsNodeId = null;
+    }
+
+    $(document).on('click', '.tka-row-data-btn', function() {
+        const id = $(this).data('id');
+        const found = findNodeAndParent(nodes, id);
+        if (!found) return;
+
+        currentDataAttrsNodeId = id;
+        $dataAttrsRows.empty();
+        const attrs = normalizeDataAttrsArray(found.node.dataAttributes);
+        if (attrs.length === 0) {
+            addDataAttrRow();
+        } else {
+            attrs.forEach(a => addDataAttrRow(a.key, a.value));
+        }
+        $dataAttrsModal.css('display', 'flex').hide().fadeIn(150);
+    });
+
+    $('#add-data-attr-row-btn').on('click', function() {
+        addDataAttrRow();
+    });
+
+    $(document).on('click', '.tka-remove-data-attr-row', function() {
+        $(this).closest('.tka-data-attr-row').remove();
+    });
+
+    $('#close-data-attrs-modal-btn, #data-attrs-modal-backdrop, #data-attrs-cancel-btn').on('click', closeDataAttrsModal);
+
+    $('#data-attrs-save-btn').on('click', function() {
+        if (!currentDataAttrsNodeId) return;
+        const found = findNodeAndParent(nodes, currentDataAttrsNodeId);
+        if (found) {
+            const collected = [];
+            $dataAttrsRows.find('.tka-data-attr-row').each(function() {
+                let key = ($(this).find('.tka-data-attr-key').val() || '').trim().toLowerCase().replace(/[^a-z0-9\-_:.]/g, '');
+                const value = $(this).find('.tka-data-attr-val').val() || '';
+                if (!key || key === 'data-') return;
+                if (!key.startsWith('data-')) {
+                    key = 'data-' + key;
+                }
+                collected.push({ key, value });
+            });
+            found.node.dataAttributes = collected;
+            renderTree();
+        }
+        closeDataAttrsModal();
     });
 
     // Initial render trigger on page load

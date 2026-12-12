@@ -55,6 +55,17 @@
 
         <div style="margin-top: 20px;">
             {{ forms.lightswitchField({
+                label: "Enable Custom data-* Attributes"|t('tka-navigation'),
+                instructions: "Allow content editors to attach custom data-* HTML attributes (e.g. data-toggle, data-track) to individual navigation nodes."|t('tka-navigation'),
+                id: 'enableDataAttributes',
+                name: 'enableDataAttributes',
+                on: settings.enableDataAttributes,
+                errors: settings.getErrors('enableDataAttributes'),
+            }) }}
+        </div>
+
+        <div style="margin-top: 20px;">
+            {{ forms.lightswitchField({
                 label: "Default External Links to New Tab"|t('tka-navigation'),
                 instructions: "Automatically toggle 'Open in New Tab' to active by default when creating new Custom/External URL nodes."|t('tka-navigation'),
                 id: 'defaultExternalNewTab',
